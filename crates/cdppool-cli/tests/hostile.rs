@@ -8,9 +8,15 @@
 )]
 
 mod common;
-use common::{Lab, Server};
+use common::{Lab, Server, wait_until};
 use serde_json::json;
-use std::{fs, net::UdpSocket, os::unix::fs::symlink, time::Duration};
+use std::{
+    fs,
+    net::UdpSocket,
+    os::unix::fs::symlink,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 #[test]
 fn local_pages_cannot_read_beyond_their_folder() {
@@ -312,6 +318,56 @@ fn pages_cannot_store_anything() {
         .map(|e| e.file_name())
         .collect();
     assert!(!names.iter().any(|name| name == "Downloads"), "{names:?}");
+}
+
+#[test]
+fn downloads_are_refused_without_a_trace() {
+    let Some(lab) = Lab::with_browser() else {
+        return;
+    };
+    let server = Server::new();
+    let text = "DOWNLOADED".repeat(9000);
+    let zip = "200 OK\r\nContent-Type: application/zip";
+    let zip = server.answer("/a.zip", zip, &text);
+    let link = format!("<a id=a download=b.txt href='data:text/plain,{text}'>x</a>");
+    let link = server.page("/link", &format!("{link}<script>a.click()</script>"));
+    let kept = lab.state_dir().join("profile/downloads");
+    let download = || {
+        lab.run(&["shot", &zip, "-o", "x.png"]).expect(2);
+        lab.eval(&link, "new Promise(done => setTimeout(done, 300))");
+        // Not even kept in the profile.
+        wait_until("they are refused", || {
+            fs::read_dir(&kept).unwrap().count() == 0
+        });
+        lab.line("stop").expect(0);
+        for file in files_below(&lab.home) {
+            let is_download = fs::read(&file).unwrap().starts_with(b"DOWNLOADED");
+            assert!(!is_download, "{}", file.display());
+        }
+    };
+    let downloads = lab.home.join("Downloads");
+    download();
+    assert!(!downloads.exists(), "the folder was created");
+    // A file that was there for a moment is gone, but the folder still has a new time.
+    fs::create_dir(&downloads).unwrap();
+    let time = || fs::metadata(&downloads).unwrap().modified().unwrap();
+    let before = time();
+    download();
+    assert_eq!(time(), before, "a file was in the folder");
+}
+
+/// Everything that is not a folder, at any depth.
+fn files_below(folder: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.symlink_metadata().unwrap().is_dir() {
+            found.append(&mut files_below(&path));
+        } else {
+            found.push(path);
+        }
+    }
+    found
 }
 
 #[test]

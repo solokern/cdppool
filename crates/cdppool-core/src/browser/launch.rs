@@ -4,6 +4,7 @@
 
 use crate::{
     Error, Result,
+    json::Json,
     sys::{Group, Identity},
     text::{line, shorten},
     ws::is_valid_path,
@@ -11,8 +12,9 @@ use crate::{
 use std::{
     env,
     ffi::OsString,
+    fs::{self, DirBuilder},
     io::{self, BufRead, BufReader, Read},
-    os::unix::process::CommandExt,
+    os::unix::{fs::DirBuilderExt, process::CommandExt},
     path::Path,
     process::{Child, ChildStderr, Command, Stdio},
     sync::mpsc,
@@ -88,8 +90,37 @@ pub(crate) struct Launched {
     pub(crate) path: String,
 }
 
-/// Starts the browser as the leader of its own process group and waits until it answers.
+/// Refuses all downloads, and keeps what has arrived until then out of the user's download folder.
+///
+/// Chromium writes a download to a temporary file before it decides. `Browser.setDownloadBehavior`
+/// must not be used: then that file is always in the user's folder, also for `deny`, and stays there
+/// if the browser ends too soon.
+fn refuse_downloads(profile: &Path) -> Result<()> {
+    let (settings, downloads) = (profile.join("Default"), profile.join("downloads"));
+    let folder = downloads
+        .to_str()
+        .ok_or_else(|| Error::refused("the path of the state folder has to be Unicode"))?;
+    let preferences = Json::object([
+        (
+            "download",
+            Json::object([("default_directory", folder.into())]),
+        ),
+        // All of them, see the policy `DownloadRestrictions`.
+        ("download_restrictions", 3_u32.into()),
+    ]);
+    let write = || {
+        for folder in [&settings, &downloads] {
+            DirBuilder::new().mode(0o700).create(folder)?;
+        }
+        fs::write(settings.join("Preferences"), preferences.to_string())
+    };
+    write().map_err(Error::path(profile))
+}
+
+/// Starts the browser as the leader of its own process group and waits until it answers. The profile
+/// has to be an empty folder.
 pub(crate) fn launch(program: &Path, profile: &Path, has_sandbox: bool) -> Result<Launched> {
+    refuse_downloads(profile)?;
     let mut data = OsString::from("--user-data-dir=");
     data.push(profile);
     let mut command = Command::new(program);
@@ -239,15 +270,27 @@ mod tests {
         let script = scratch.path().join("chromium");
         let nap = (100_000 + std::process::id()).to_string();
         let content = format!("#!/bin/sh\nsleep {nap} 2>/dev/null &\necho bye >&2\n");
-        std::fs::write(&script, content).unwrap();
+        fs::write(&script, content).unwrap();
         let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
-        std::fs::set_permissions(&script, mode).unwrap();
+        fs::set_permissions(&script, mode).unwrap();
         let error = launch(&script, scratch.path(), true).err().unwrap();
         assert_eq!(error.to_string(), "the browser ended at once: bye");
         let is_left = |pid: &i32| {
             crate::sys::arguments(*pid).is_some_and(|a| a.last().is_some_and(|last| *last == *nap))
         };
         assert!(!crate::sys::own_processes().unwrap().iter().any(is_left));
+    }
+
+    #[test]
+    fn downloads_are_refused_and_have_their_own_folder() {
+        let profile = tempfile::tempdir().unwrap();
+        refuse_downloads(profile.path()).unwrap();
+        let text = fs::read_to_string(profile.path().join("Default/Preferences")).unwrap();
+        let preferences = Json::parse(&text).unwrap();
+        assert_eq!(preferences.whole("download_restrictions"), Some(3));
+        let folder = preferences.text("download.default_directory").unwrap();
+        assert_eq!(Path::new(folder), profile.path().join("downloads"));
+        assert!(Path::new(folder).is_dir());
     }
 
     #[test]

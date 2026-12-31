@@ -167,15 +167,9 @@ impl<'a> Page<'a> {
 
     fn prepare(&mut self) -> Result<()> {
         let deadline = self.deadline;
-        let context = || Json::from(self.context.as_str());
-        // A page must not put files into the user's download folder.
-        let downloads =
-            Json::object([("behavior", "deny".into()), ("browserContextId", context())]);
-        self.browser
-            .send(None, "Browser.setDownloadBehavior", downloads)?;
         let tab = Json::object([
             ("url", "about:blank".into()),
-            ("browserContextId", context()),
+            ("browserContextId", self.context.as_str().into()),
             ("width", self.view.width.into()),
             ("height", self.view.height.into()),
         ]);
