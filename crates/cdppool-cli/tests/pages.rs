@@ -201,6 +201,31 @@ fn many_problems_are_counted_but_not_all_listed() {
 }
 
 #[test]
+fn refused_images_are_not_broken() {
+    let Some(lab) = Lab::with_browser() else {
+        return;
+    };
+    lab.write("part.png", "not a picture");
+    let image = |n: usize| {
+        // Longer than what the audit reports, and with a part that is not sent.
+        let path = format!("{n}/{}", "a".repeat(if n < 20 { 9 } else { 400 }));
+        format!("<img alt=x src='https://example.com/{path}.png#part'>")
+    };
+    let images: String = (0..40).map(image).collect();
+    let audit = |body: &str| {
+        lab.write("images.html", body);
+        let audit = lab.line("audit images.html --json").expect(1).json();
+        assert_eq!(audit["blocked_urls"].as_array().unwrap().len(), 10);
+        audit["counts"].clone()
+    };
+    assert_eq!(audit(&images), json!({"blocked_request": 40}));
+    // One that is really broken is found among them.
+    let images = images + "<img alt=x src=part.png>";
+    let counts = json!({"blocked_request": 40, "broken_image": 1});
+    assert_eq!(audit(&images), counts);
+}
+
+#[test]
 fn scripts_return_values_of_every_kind() {
     let Some(lab) = Lab::with_browser() else {
         return;

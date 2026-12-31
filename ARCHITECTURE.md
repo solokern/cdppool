@@ -48,7 +48,7 @@ The daemon is not between the commands and the browser. A command finds the port
 
 **Locks are the truth, files are a hint.** A process that dies leaves its files behind, but the kernel takes back its locks. So "is there a daemon" is a question to `daemon.lock`, and `state.json` only counts while that is held. Commands share `use.lock`. The daemon needs it alone before it ends an idle browser, so it never does that under a running command. `start.lock` makes sure that ten commands at once start one browser.
 
-**The daemon exists to be a parent.** Only the parent of a process decides when its number can be reused. The daemon notices the end of the browser with `waitid` and `WNOWAIT`, ends what is left of the group, and collects the browser last. Until then, the numbers of the browser and its group cannot belong to anybody else.
+**The daemon exists to be a parent.** Only the parent of a process decides when its number can be reused. The daemon notices the end of the browser with `waitid` and `WNOWAIT` (a browser that is only stopped has not ended, although macOS reports that as well), ends what is left of the group, and collects the browser last. Until then, the numbers of the browser and its group cannot belong to anybody else.
 
 **A process is a number and a start time.** Without the daemon there is no such guarantee, so `state.json` holds the start time too: `ri_proc_start_abstime` on macOS, field 22 of `/proc/<pid>/stat` on Linux. It is compared before every signal. The times are stored as strings, because many JSON readers would round a 64-bit number.
 

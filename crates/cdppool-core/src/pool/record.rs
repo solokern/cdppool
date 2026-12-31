@@ -3,7 +3,10 @@
 #![forbid(unsafe_code)]
 
 use crate::{json::Json, sys::Identity, ws::is_valid_path};
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Record {
@@ -19,6 +22,12 @@ pub(super) struct Record {
 }
 
 impl Record {
+    /// True if this is the program of the browser. JSON has no way to write a path that is not
+    /// Unicode, so both are compared as they would be written.
+    pub(super) fn runs(&self, program: &Path) -> bool {
+        self.program.to_string_lossy() == program.to_string_lossy()
+    }
+
     pub(super) fn to_json(&self) -> Json {
         // Start times are strings, because most readers keep numbers in a float, which cannot hold
         // all of them.
@@ -89,6 +98,7 @@ impl Record {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
     #[test]
     fn start_times_keep_all_their_digits() {
@@ -102,6 +112,16 @@ mod tests {
             Record::from_json(&Json::parse(&text).unwrap()),
             Some(record)
         );
+    }
+
+    #[test]
+    fn programs_are_compared_as_they_are_written() {
+        let mut record = Record::sample();
+        let odd: &Path = OsStr::from_bytes(b"/b\xff/chrome").as_ref();
+        record.program = odd.into();
+        let read = Record::from_json(&record.to_json()).unwrap();
+        assert!(read.runs(odd));
+        assert!(!read.runs("/b/chrome".as_ref()));
     }
 
     #[test]

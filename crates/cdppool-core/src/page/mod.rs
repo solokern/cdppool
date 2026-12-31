@@ -16,7 +16,7 @@ mod load;
 mod script;
 
 pub(crate) use capture::Picture;
-pub(crate) use events::Journal;
+pub(crate) use events::{Journal, MAX_PER_CHECK};
 
 use crate::{
     Error, Result,

@@ -125,7 +125,7 @@ A page is a URL, `localhost:3000`, or a file such as `dist/index.html`. The firs
 | `--root <dir>` | Stay below this folder. Relative paths start there | the current folder |
 | `--allow-remote` | Let the page load from other computers. `--no-allow-remote` forbids what the configuration allows | off |
 | `--idle-minutes <n>` | End the browser when nobody has used it for this long. Counts when the browser starts | 5 |
-| `--browser <path>` | The Chrome, Chromium or Brave to start | the first that is found |
+| `--browser <path>` | The Chrome, Chromium or Brave to start. If the pool runs another one, the call is refused | the one that runs, or the first that is found |
 | `--no-sandbox` | Run the browser without its sandbox, for containers that are one | off |
 | `--state-dir <dir>` | The private folder that everybody who shares the browser has in common | see below |
 | `--json` | One JSON object instead of text, errors included | off |
@@ -159,7 +159,7 @@ Up to 25 findings of each kind are listed, always in the same order, and `counts
 | `0` | Done. For `audit`: the page is clean |
 | `1` | `audit` found problems |
 | `2` | No answer: wrong usage, no browser, or the page does not load |
-| `3` | Refused by a safety rule or a configuration file |
+| `3` | Refused by a safety rule or a configuration file, or because the pool runs another browser than `--browser` |
 | `124` | The time limit was reached |
 
 ### JSON
@@ -213,7 +213,7 @@ A repository's `.cdppool.toml` comes from whoever wrote the repository. It can s
 
 ## Safety
 
-- **Pages stay on this computer.** Requests to other hosts are refused and listed, those of frames, workers, WebSockets and redirects included. `--allow-remote` changes that for one call.
+- **Pages stay on this computer.** Requests of a page to other hosts are refused and listed, redirects included. WebSockets, and what a frame of another site loads, run into a proxy that does not exist. They do not get out either, but `blocked_requests` does not always count them. `--allow-remote` changes that for one call.
 - **Files stay in their folder.** A local page can read regular files in and below its own folder and nothing else. No page and no picture gets into `.env`, `.ssh`, `*.pem` and [many more](SECURITY.md#names-that-are-always-refused).
 - **Nothing is shared.** Cookies, storage and cache begin empty with every call and end with it.
 - **Nothing is left.** After `cdppool stop` or the idle limit there is no process and no profile. If the daemon itself was killed, the next call cleans up after it. Every process is identified by its number and its start time before it gets a signal.

@@ -9,11 +9,18 @@ use crate::{
     policy::Purpose,
     text::{line, shorten},
 };
-use std::{collections::BTreeMap, fmt::Write};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fmt::Write,
+};
 
 /// A page can log forever. This many problems of each kind are enough to know what is wrong.
 pub(crate) const MAX_PER_CHECK: usize = 25;
 const MAX_BLOCKED: usize = 10;
+/// How many refused images are remembered. Nobody sees this list, so it can be longer.
+const MAX_BLOCKED_IMAGES: usize = 256;
+/// How much of an address `js/audit.js` reports for a broken image.
+const IMAGE_URL: usize = 200;
 
 /// Something that went wrong in the page. Clean and ready to be shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,6 +42,8 @@ pub(crate) struct Journal {
     pub(crate) blocked: u64,
     /// The first few of them, each one once.
     pub(crate) blocked_urls: Vec<String>,
+    /// The images among them, as [`image_key`] writes them.
+    blocked_images: HashSet<String>,
     /// The first of each kind.
     pub(crate) issues: Vec<Issue>,
     /// How many there were of each kind.
@@ -64,6 +73,26 @@ impl Journal {
             self.blocked_urls.push(url);
         }
     }
+
+    pub(crate) fn note_blocked_image(&mut self, url: &str) {
+        if self.blocked_images.len() < MAX_BLOCKED_IMAGES {
+            self.blocked_images.insert(image_key(url));
+        }
+    }
+
+    /// True if the rules have refused this image, or if there were too many to remember them all.
+    /// Then nobody can tell, and silence is better than a false alarm.
+    pub(crate) fn may_have_blocked_image(&self, url: &str) -> bool {
+        self.blocked_images.len() >= MAX_BLOCKED_IMAGES
+            || self.blocked_images.contains(&image_key(url))
+    }
+}
+
+/// What the address in a request and that of an `<img>` have in common: the browser does not send
+/// the fragment, and the audit cuts off what is long.
+fn image_key(url: &str) -> String {
+    let sent = url.split('#').next().unwrap_or_default();
+    line(sent).chars().take(IMAGE_URL).collect()
 }
 
 impl Page<'_> {
@@ -191,6 +220,9 @@ impl Page<'_> {
             self.failure = Some(Error::refused(format!("the page leads to {url}: {why}")));
         } else {
             self.journal.note_blocked(url, &why);
+            if params.text("resourceType") == Some("Image") {
+                self.journal.note_blocked_image(url);
+            }
         }
         Ok(())
     }
@@ -292,5 +324,29 @@ mod tests {
             (journal.blocked, journal.blocked_urls.len()),
             (30, MAX_BLOCKED)
         );
+    }
+
+    #[test]
+    fn refused_images_are_recognized() {
+        let mut journal = Journal::default();
+        let long = |length: usize| format!("https://x/{}", "a".repeat(length - 10));
+        journal.note_blocked_image(&long(400));
+        journal.note_blocked_image("https://x/icons.svg");
+        for (url, is_blocked) in [
+            (long(400).as_str(), true),
+            // The audit reports no more than this.
+            (&long(IMAGE_URL), true),
+            (&long(IMAGE_URL - 1), false),
+            ("https://x/icons.svg#home", true),
+            ("https://x/icons.svg?2", false),
+            ("", false),
+        ] {
+            assert_eq!(journal.may_have_blocked_image(url), is_blocked, "{url}");
+        }
+        for n in 0..2 * MAX_BLOCKED_IMAGES {
+            journal.note_blocked_image(&format!("https://x/{n}"));
+        }
+        assert_eq!(journal.blocked_images.len(), MAX_BLOCKED_IMAGES);
+        assert!(journal.may_have_blocked_image("https://x/511"));
     }
 }

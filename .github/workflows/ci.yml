@@ -70,10 +70,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, target: x86_64-unknown-linux-musl }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-musl, browser: "1" }
+          # This image has no Chrome or Chromium, so the tests that need one are skipped.
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, browser: "" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    env:
+      CDPPOOL_REQUIRE_BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -95,6 +98,7 @@ jobs:
     timeout-minutes: 15
     env:
       RUSTUP_TOOLCHAIN: "1.89"
+      CDPPOOL_REQUIRE_BROWSER: "1"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:

@@ -5,10 +5,12 @@
 use crate::{
     Error, Result,
     json::Json,
-    page::{Journal, Page},
+    page::{Journal, MAX_PER_CHECK, Page},
     text::line,
 };
 use std::collections::BTreeMap;
+
+const BROKEN_IMAGE: &str = "broken_image";
 
 /// One problem.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,15 +59,7 @@ pub(crate) fn measure(page: &mut Page<'_>) -> Result<Audit> {
 impl Audit {
     /// Puts what went wrong while the page was open in front.
     pub(crate) fn with(mut self, journal: &mut Journal) -> Self {
-        let blocked: Vec<_> = journal.blocked_urls.clone();
-        // An image that the rules have refused is not broken.
-        let before = self.findings.len();
-        self.findings
-            .retain(|f| f.check != "broken_image" || !blocked.contains(&f.detail));
-        let dropped = (before - self.findings.len()) as u64;
-        if let Some(count) = self.counts.get_mut("broken_image") {
-            *count = count.saturating_sub(dropped);
-        }
+        self.forget_blocked_images(journal);
         let mut issues = std::mem::take(&mut journal.issues);
         // What happens at the same time arrives in any order, and the answer should not change with
         // it. Messages from the same place stay in theirs.
@@ -81,5 +75,71 @@ impl Audit {
         }
         self.counts.retain(|_, count| *count > 0);
         self
+    }
+
+    /// An image that the rules have refused is not broken. The script cannot know which ones those
+    /// are, so it lists more images than anybody wants to read, and the list is cut off here.
+    fn forget_blocked_images(&mut self, journal: &Journal) {
+        let (mut dropped, mut left) = (0, 0);
+        self.findings.retain(|finding| {
+            if finding.check != BROKEN_IMAGE {
+                return true;
+            }
+            if journal.may_have_blocked_image(&finding.detail) {
+                dropped += 1;
+                return false;
+            }
+            left += 1;
+            left <= MAX_PER_CHECK
+        });
+        if left == 0 {
+            // Nothing is known about images that were counted but not listed.
+            self.counts.remove(BROKEN_IMAGE);
+        } else if let Some(count) = self.counts.get_mut(BROKEN_IMAGE) {
+            *count = count.saturating_sub(dropped);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An audit of a page with these images, none of which has a picture.
+    fn broken(urls: impl Iterator<Item = String>, others: u64) -> Audit {
+        let finding = |url: String| Finding {
+            check: BROKEN_IMAGE.into(),
+            location: "img".into(),
+            detail: url.chars().take(200).collect(),
+        };
+        let findings: Vec<_> = urls.map(finding).collect();
+        let count = findings.len() as u64 + others;
+        Audit {
+            findings,
+            counts: BTreeMap::from([(BROKEN_IMAGE.into(), count)]),
+        }
+    }
+
+    #[test]
+    fn refused_images_are_not_broken_however_many_there_are() {
+        // The first 200 characters differ, and the rest is not reported.
+        let remote = |n: usize| format!("https://x/{n}/{}", "a".repeat(400));
+        let local = |n: usize| format!("http://localhost/{n}.png");
+        let mut journal = Journal::default();
+        for n in 0..60 {
+            journal.note_blocked_image(&remote(n));
+        }
+        let audit = broken((0..60).map(remote), 0).with(&mut journal);
+        assert_eq!(audit, Audit::default());
+        // Also if the script has not even listed all of them.
+        let audit = broken((0..60).map(remote), 9).with(&mut journal);
+        assert_eq!(audit, Audit::default());
+
+        // What is really broken is found behind them.
+        let urls = (0..60).map(remote).chain((0..30).map(local));
+        let audit = broken(urls, 0).with(&mut journal);
+        assert_eq!(audit.counts, BTreeMap::from([(BROKEN_IMAGE.into(), 30)]));
+        assert_eq!(audit.findings.len(), MAX_PER_CHECK);
+        assert_eq!(audit.findings[0].detail, local(0));
     }
 }

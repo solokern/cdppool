@@ -1,6 +1,7 @@
 // Measures a page and changes nothing. Returns { findings: [{ check, where, detail }], counts }.
 (() => {
   const LIMIT = 25; // Findings per check, so that one bad pattern does not drown the rest.
+  const IMAGE_LIMIT = 1000; // `audit.rs` drops those that were refused, and then keeps 25.
   const MIN_TARGET = 44;
   const CONTROLS =
     'button, input:not([type=hidden]), select, textarea, summary, a[href], [role=button], [role=link], [role=tab], [role=checkbox], [role=radio], [role=switch], [role=menuitem]';
@@ -19,7 +20,8 @@
   };
   const add = (check, el, detail) => {
     counts[check] = (counts[check] || 0) + 1;
-    if (counts[check] <= LIMIT) findings.push({ check, where: describe(el), detail });
+    const limit = check === 'broken_image' ? IMAGE_LIMIT : LIMIT;
+    if (counts[check] <= limit) findings.push({ check, where: describe(el), detail });
   };
   const px = (n) => `${Math.round(n)}px`;
 
@@ -217,6 +219,7 @@
   for (const img of everything) {
     if (img.localName !== 'img') continue;
     if (img.hasAttribute('src') && img.complete && img.naturalWidth === 0) {
+      // 200 is also `IMAGE_URL` in `page/events.rs`.
       add('broken_image', img, (img.currentSrc || img.getAttribute('src') || 'empty src').slice(0, 200));
     }
     const isSilent = isHidden(img) || /^(none|presentation)$/.test(img.getAttribute('role') || '');

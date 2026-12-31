@@ -6,7 +6,7 @@
 use super::{check, platform};
 use libc::c_int;
 use std::{
-    fs::File,
+    fs::{self, File},
     io,
     mem::MaybeUninit,
     os::fd::AsRawFd,
@@ -117,13 +117,37 @@ impl Group {
 
 /// Blocks until a child ends, and leaves it uncollected so that its number stays taken.
 pub(crate) fn wait_for_exit(child: u32) -> io::Result<()> {
+    wait_counting(child).map(drop)
+}
+
+/// The same. Returns how often the kernel woke us up for something else than the end.
+fn wait_counting(child: u32) -> io::Result<u32> {
+    let mut detours = 0;
+    loop {
+        let report = match state_change(child, libc::WEXITED | libc::WNOWAIT)? {
+            libc::CLD_EXITED | libc::CLD_KILLED | libc::CLD_DUMPED => return Ok(detours),
+            libc::CLD_CONTINUED => libc::WCONTINUED,
+            _ => libc::WSTOPPED,
+        };
+        // macOS also reports a child that was stopped, although nobody asked for that. The report
+        // has to be taken away, or the next call returns at once with the same one. Without
+        // `WEXITED`, this cannot collect a child that has ended in the meantime. It may fail then,
+        // but the next call knows more.
+        let _ = state_change(child, report | libc::WNOHANG);
+        detours += 1;
+    }
+}
+
+/// One call of `waitid`: what has happened to a child, as one of the `CLD_` constants. 0 if there
+/// is nothing to report.
+fn state_change(child: u32, options: c_int) -> io::Result<c_int> {
     loop {
         let mut info = MaybeUninit::<libc::siginfo_t>::zeroed();
-        let options = libc::WEXITED | libc::WNOWAIT;
         // SAFETY: `info` has room for one `siginfo_t`. The other arguments are plain integers.
         match check(unsafe { libc::waitid(libc::P_PID, child, info.as_mut_ptr(), options) }) {
             Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-            other => return other.map(|_| ()),
+            // SAFETY: all zeroes is a valid value, and the call may have replaced it with another.
+            result => return result.map(|_| unsafe { info.assume_init() }.si_code),
         }
     }
 }
@@ -135,10 +159,27 @@ pub(crate) fn wait_for_exit(child: u32) -> io::Result<()> {
 pub(crate) fn detach() {
     // SAFETY: takes nothing. It fails if this process already leads a session, which is fine.
     let _ = unsafe { libc::setsid() };
-    for descriptor in 3..1024 {
+    for descriptor in open_descriptors().unwrap_or_else(|_| (3..1024).collect()) {
         // SAFETY: nothing in this process has opened a descriptor yet, as the caller promises.
         let _ = unsafe { libc::close(descriptor) };
     }
+}
+
+/// Every descriptor above 2 that is open, however high its number is. The one that reads the list
+/// is on it as well, and is closed by the time this returns.
+fn open_descriptors() -> io::Result<Vec<c_int>> {
+    let folder = if cfg!(target_os = "linux") {
+        "/proc/self/fd"
+    } else {
+        "/dev/fd"
+    };
+    let mut found = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        let name = entry?.file_name();
+        let number = name.to_str().and_then(|name| name.parse::<c_int>().ok());
+        found.extend(number.filter(|number| *number > 2));
+    }
+    Ok(found)
 }
 
 /// Points stdout and stderr to `/dev/null`, so that this process outlives the pipes it began with.
@@ -154,7 +195,13 @@ pub(crate) fn silence() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{os::unix::process::CommandExt, process::Command};
+    use std::{
+        os::{
+            fd::{FromRawFd, OwnedFd},
+            unix::process::CommandExt,
+        },
+        process::Command,
+    };
 
     fn sleeper() -> Child {
         let mut command = Command::new("sleep");
@@ -206,6 +253,74 @@ mod tests {
         assert!(group.wait_until_empty(Duration::from_secs(5)));
         child.wait().unwrap();
         assert!(!group.signal(KILL), "its number may be somebody else's now");
+    }
+
+    #[test]
+    fn a_child_that_is_stopped_has_not_ended() {
+        let mut child = sleeper();
+        let (id, identity) = (child.id(), Identity::of_child(&child).unwrap());
+        let waiting = thread::spawn(move || wait_counting(id));
+        let pause = || thread::sleep(Duration::from_millis(100));
+        let rounds = 3;
+        for _ in 0..rounds {
+            for signal in [libc::SIGSTOP, libc::SIGCONT] {
+                pause();
+                assert!(identity.signal(signal));
+            }
+        }
+        pause();
+        // Ended while it is stopped, which is the last thing that could be mixed up.
+        assert!(identity.signal(libc::SIGSTOP));
+        pause();
+        assert!(!waiting.is_finished(), "it still runs");
+        assert!(identity.signal(KILL));
+        let detours = waiting.join().unwrap().unwrap();
+        // Once per signal at most. A report that nobody takes away would come back at once, and
+        // keep a processor busy for as long as the child is stopped.
+        assert!(detours <= 2 * rounds + 1, "woke up {detours} times");
+        assert!(identity.is_current(), "nobody has collected it yet");
+        assert!(!child.wait().unwrap().success());
+        assert!(!identity.is_current());
+    }
+
+    #[test]
+    fn taking_away_a_report_never_collects_the_child() {
+        let mut child = Command::new("true").spawn().unwrap();
+        let identity = Identity::of_child(&child).unwrap();
+        wait_for_exit(child.id()).unwrap();
+        for options in [libc::WSTOPPED, libc::WCONTINUED] {
+            // Linux says that there is no such child, macOS that there is nothing to report.
+            let report = state_change(child.id(), options | libc::WNOHANG);
+            assert_eq!(report.unwrap_or(0), 0);
+            assert!(identity.is_current());
+        }
+        wait_for_exit(child.id()).unwrap();
+        assert!(child.wait().unwrap().success());
+    }
+
+    #[test]
+    fn descriptors_with_high_numbers_are_found() {
+        const HIGH: c_int = 3000;
+        let mut limit = MaybeUninit::<libc::rlimit>::zeroed();
+        // SAFETY: `limit` has room for one `rlimit`.
+        check(unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, limit.as_mut_ptr()) }).unwrap();
+        // SAFETY: all zeroes is a valid value, and the call has replaced it with another one.
+        let mut limit = unsafe { limit.assume_init() };
+        limit.rlim_cur = limit.rlim_cur.max(4096).min(limit.rlim_max);
+        // SAFETY: `limit` is a complete `rlimit`.
+        check(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &raw const limit) }).unwrap();
+
+        let file = File::open("/dev/null").unwrap();
+        // SAFETY: takes plain integers, and `file` is open.
+        let high = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_DUPFD_CLOEXEC, HIGH) };
+        let high = check(high).unwrap();
+        // SAFETY: the descriptor is new, so nobody else owns it.
+        let owned = unsafe { OwnedFd::from_raw_fd(high) };
+        let open = open_descriptors().unwrap();
+        assert!(high >= HIGH && open.contains(&high), "{open:?}");
+        assert!(open.contains(&file.as_raw_fd()) && open.iter().all(|n| *n > 2));
+        drop(owned);
+        assert!(!open_descriptors().unwrap().contains(&high));
     }
 
     #[test]

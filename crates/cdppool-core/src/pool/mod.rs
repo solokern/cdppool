@@ -9,7 +9,9 @@ mod state;
 
 pub use daemon::run_daemon;
 
-use crate::{Error, Result, browser, browser::find_browser, cdp::Connection, json::Json, sys};
+use crate::{
+    Error, Result, browser, browser::find_browser, cdp::Connection, json::Json, sys, text::shown,
+};
 use record::Record;
 use state::{Lock, Mode, State};
 use std::{
@@ -38,7 +40,8 @@ pub struct Launch {
     /// A program that calls [`run_daemon`] with its other arguments when the first one is
     /// [`DAEMON_COMMAND`]. Usually [`std::env::current_exe`].
     pub daemon: PathBuf,
-    /// The browser to start. `None` looks for one, see [`find_browser`].
+    /// The browser to start. `None` uses the one that runs, or looks for one, see
+    /// [`find_browser`]. A pool that runs another browser than the given one is refused.
     pub browser: Option<PathBuf>,
     /// The browser ends when nobody has used it for this long.
     pub idle: Duration,
@@ -64,6 +67,9 @@ impl Drop for Lease {
 impl Lease {
     /// Joins the pool, and starts it if necessary.
     pub(crate) fn take(launch: &Launch, deadline: Instant) -> Result<Self> {
+        // Checked in any case, so that the answer does not depend on what already runs.
+        let given = launch.browser.as_deref();
+        let wanted = given.map(|path| find_browser(Some(path))).transpose()?;
         let state = State::open(&launch.state_dir)?;
         let mut is_cold = false;
         loop {
@@ -75,6 +81,14 @@ impl Lease {
                         "the running browser has no sandbox. Add --no-sandbox to use it, or end it \
                          with `cdppool stop`",
                     ));
+                }
+                if let Some(wanted) = wanted.filter(|wanted| !record.runs(wanted)) {
+                    return Err(Error::refused(format!(
+                        "the running browser is {}, not {}. Use that one, or end it with \
+                         `cdppool stop`",
+                        shown(&record.program),
+                        shown(&wanted)
+                    )));
                 }
                 state.touch()?;
                 return Ok(Self {

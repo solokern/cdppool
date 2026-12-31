@@ -24,8 +24,10 @@ checksum = "sha256"
 github-attestations = true
 github-attestations-phase = "host"
 
+# Both are built where CI tests, and not where a default of `dist` points to.
 [dist.github-custom-runners]
 aarch64-apple-darwin = "macos-15-intel"
+x86_64-apple-darwin = "macos-15-intel"
 
 [dist.github-action-commits]
 "actions/checkout" = "d23441a48e516b6c34aea4fa41551a30e30af803"          # v6

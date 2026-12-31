@@ -57,10 +57,12 @@ impl Lab {
 
     /// For tests with a browser. `None` if there is none on this computer. In CI,
     /// `CDPPOOL_REQUIRE_BROWSER` turns that into a failure, so that nothing is skipped in silence.
+    /// A workflow cannot leave out a variable for one entry of a matrix, so an empty one is none.
     pub fn with_browser() -> Option<Self> {
         let mut lab = Self::new();
         if lab.line("config --show --json").expect(0).json()["browser_found"].is_null() {
-            let is_required = std::env::var_os("CDPPOOL_REQUIRE_BROWSER").is_some();
+            let is_required = std::env::var_os("CDPPOOL_REQUIRE_BROWSER");
+            let is_required = is_required.is_some_and(|value| !value.is_empty());
             assert!(!is_required, "there is no browser");
             eprintln!("skipped: there is no browser");
             return None;
@@ -191,7 +193,12 @@ fn process_list() -> Vec<(u32, String)> {
 
 /// Kills a process without any chance to clean up.
 pub fn kill(pid: &Value) {
-    let kill = Command::new("kill").args(["-9", &pid.to_string()]).status();
+    signal(pid, "KILL");
+}
+
+pub fn signal(pid: &Value, name: &str) {
+    let pid = pid.to_string();
+    let kill = Command::new("kill").args(["-s", name, &pid]).status();
     assert!(kill.unwrap().success());
 }
 

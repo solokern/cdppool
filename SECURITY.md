@@ -10,7 +10,7 @@ Agents open pages that nobody has read yet: from a fresh clone, from an `npm ins
 
 | Rule | How |
 | --- | --- |
-| Pages stay on this computer | Every request is stopped and checked in the browser (`Fetch.enable` on `*`). Independent of that, the context has a proxy that does not exist, with exceptions for `localhost`, `127.0.0.1` and `[::1]` only. It catches what never becomes a request: WebSockets, workers, frames of other sites. WebRTC may not use UDP, and links are not looked up in advance. Other names for this computer, such as `app.localhost` or `0.0.0.0`, count as remote. |
+| Pages stay on this computer | Every request is stopped and checked in the browser (`Fetch.enable` on `*`). Independent of that, the context has a proxy that does not exist, with exceptions for `localhost`, `127.0.0.1` and `[::1]` only. It catches what never becomes a request: WebSockets, workers, frames of other sites. Nothing of that gets out, but `blocked_requests` does not always count it. WebRTC may not use UDP, and links are not looked up in advance. Other names for this computer, such as `app.localhost` or `0.0.0.0`, count as remote. |
 | Pages from the web read no files | `http(s)` pages cannot open, embed, load or be redirected to `file://`. |
 | Local pages read their own folder only | A `file://` page can load regular files in and below the folder it is in, after `..` and links are resolved. Frames have to be `.html`, `.htm`, `.xhtml` or `.svg`, so no other file ends up in a picture. The page itself has to be below `--root`. |
 | No secrets | [Names that hold secrets](#names-that-are-always-refused) are refused for pages, for what pages load and for pictures, in any letter case, before and after links are resolved. |
@@ -21,7 +21,7 @@ Agents open pages that nobody has read yet: from a fresh clone, from an `npm ins
 | Nobody else is hit | Before any signal, the number *and* the start time of a process are compared, so a number that the system has given to somebody else is never signalled. The browser stays uncollected until its whole group is gone, which reserves the number of the group. |
 | Nothing is left | The daemon ends the browser, its helpers and its profile when it is stopped, idle or broken. If the daemon was killed, the next command or `cdppool stop` does it. |
 | No secrets in the background | The daemon and the browser start with a cleared environment, so tokens in the environment of an agent do not live on there. |
-| Only a browser is started | `--browser` has to be the absolute path of a Chrome, Chromium or Brave that not everybody can change. `$PATH` is not searched, because `npx` and similar tools put folders of a repository into it. |
+| Only a browser is started | `--browser` has to be the absolute path of a Chrome, Chromium or Brave that not everybody can change. That is checked on every call, and a pool that runs another browser is refused. `$PATH` is not searched, because `npx` and similar tools put folders of a repository into it. |
 
 ## The DevTools port
 
