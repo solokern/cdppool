@@ -1,0 +1,353 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/solokern/cdppool/main/schemas/v1.output.schema.json",
+  "title": "cdppool --json output, version 1",
+  "description": "One object per call, on one line. Later 1.x versions may add fields and checks, so ignore unknown ones.",
+  "type": "object",
+  "required": ["schema_version", "kind", "ok"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "kind": { "enum": ["shot", "audit", "eval", "status", "stop", "config", "init", "error"] },
+    "ok": {
+      "description": "False only for errors. A page with problems is an answer, not an error.",
+      "type": "boolean"
+    }
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/shot" },
+    { "$ref": "#/$defs/audit" },
+    { "$ref": "#/$defs/eval" },
+    { "$ref": "#/$defs/status" },
+    { "$ref": "#/$defs/stop" },
+    { "$ref": "#/$defs/config" },
+    { "$ref": "#/$defs/init" },
+    { "$ref": "#/$defs/error" }
+  ],
+  "$defs": {
+    "shot": {
+      "description": "From `cdppool shot`.",
+      "type": "object",
+      "required": [
+        "kind", "path", "width", "height", "bytes", "truncated", "url", "http_status",
+        "blocked_requests", "blocked_urls", "cold", "elapsed_ms"
+      ],
+      "properties": {
+        "kind": { "const": "shot" },
+        "ok": { "const": true },
+        "path": { "description": "The file, without symbolic links.", "type": "string" },
+        "width": { "description": "In device pixels.", "type": "integer", "minimum": 1 },
+        "height": { "description": "In device pixels.", "type": "integer", "minimum": 1 },
+        "bytes": { "type": "integer", "minimum": 1 },
+        "truncated": {
+          "description": "The page is larger than the picture. Only with `--full-page`.",
+          "type": "boolean"
+        },
+        "url": { "description": "Where the page ended up after redirects.", "type": "string" },
+        "http_status": { "description": "Null for files.", "type": ["integer", "null"], "minimum": 0 },
+        "blocked_requests": {
+          "description": "Requests that were refused. The page may look different without them.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "blocked_urls": {
+          "description": "The first 10 different ones.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "cold": { "description": "The browser had to be started first.", "type": "boolean" },
+        "elapsed_ms": {
+          "description": "The whole visit, without the start of cdppool itself.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "audit": {
+      "description": "From `cdppool audit`. Exit code 0 if `clean`, else 1.",
+      "type": "object",
+      "required": [
+        "kind", "clean", "counts", "findings", "url", "http_status", "blocked_requests",
+        "blocked_urls", "cold", "elapsed_ms"
+      ],
+      "properties": {
+        "kind": { "const": "audit" },
+        "ok": { "const": true },
+        "clean": { "type": "boolean" },
+        "counts": {
+          "description": "How many problems there are of each kind. Kinds without any are left out.",
+          "type": "object",
+          "properties": {
+            "page_overflow": { "type": "integer", "minimum": 1 },
+            "overflowing_element": { "type": "integer", "minimum": 1 },
+            "clipped_text": { "type": "integer", "minimum": 1 },
+            "clipped_element": { "type": "integer", "minimum": 1 },
+            "small_target": { "type": "integer", "minimum": 1 },
+            "unnamed_control": { "type": "integer", "minimum": 1 },
+            "low_contrast": { "type": "integer", "minimum": 1 },
+            "broken_image": { "type": "integer", "minimum": 1 },
+            "missing_alt": { "type": "integer", "minimum": 1 },
+            "overlap": { "type": "integer", "minimum": 1 },
+            "console_error": { "type": "integer", "minimum": 1 },
+            "exception": { "type": "integer", "minimum": 1 },
+            "blocked_request": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "findings": {
+          "description": "At most 25 of each kind, and the same one only once. First what happened while the page loaded, then the layout.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["check", "where", "detail"],
+            "properties": {
+              "check": {
+                "enum": [
+                  "page_overflow", "overflowing_element", "clipped_text", "clipped_element",
+                  "small_target", "unnamed_control", "low_contrast", "broken_image",
+                  "missing_alt", "overlap", "console_error", "exception", "blocked_request"
+                ]
+              },
+              "where": {
+                "description": "The element and the start of its text, or `url:line:column`. Can be empty.",
+                "type": "string"
+              },
+              "detail": { "type": "string" }
+            }
+          }
+        },
+        "url": { "description": "Where the page ended up after redirects.", "type": "string" },
+        "http_status": { "description": "Null for files.", "type": ["integer", "null"], "minimum": 0 },
+        "blocked_requests": {
+          "description": "Requests that were refused. The page may look different without them.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "blocked_urls": {
+          "description": "The first 10 different ones.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "cold": { "description": "The browser had to be started first.", "type": "boolean" },
+        "elapsed_ms": {
+          "description": "The whole visit, without the start of cdppool itself.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "eval": {
+      "description": "From `cdppool eval`.",
+      "type": "object",
+      "required": [
+        "kind", "value", "url", "http_status", "blocked_requests", "blocked_urls", "cold",
+        "elapsed_ms"
+      ],
+      "properties": {
+        "kind": { "const": "eval" },
+        "ok": { "const": true },
+        "value": {
+          "description": "What the script returned. Null also stands for undefined. NaN, infinities and big integers are strings."
+        },
+        "url": { "description": "Where the page ended up after redirects.", "type": "string" },
+        "http_status": { "description": "Null for files.", "type": ["integer", "null"], "minimum": 0 },
+        "blocked_requests": {
+          "description": "Requests that were refused. The page may look different without them.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "blocked_urls": {
+          "description": "The first 10 different ones.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "cold": { "description": "The browser had to be started first.", "type": "boolean" },
+        "elapsed_ms": {
+          "description": "The whole visit, without the start of cdppool itself.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "status": {
+      "description": "From `cdppool status`. The fields from `daemon_pid` to `browser` are null if the pool is stopped.",
+      "type": "object",
+      "required": [
+        "kind", "state", "daemon_pid", "browser_pid", "port", "open_pages", "idle_ttl_seconds",
+        "idle_left_seconds", "uptime_seconds", "sandbox", "browser", "browser_processes",
+        "memory_bytes", "state_dir"
+      ],
+      "properties": {
+        "kind": { "const": "status" },
+        "ok": { "const": true },
+        "state": { "enum": ["running", "stopped"] },
+        "daemon_pid": { "type": ["integer", "null"], "minimum": 0 },
+        "browser_pid": { "type": ["integer", "null"], "minimum": 0 },
+        "port": {
+          "description": "The DevTools port on 127.0.0.1.",
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "open_pages": {
+          "description": "Pages that other commands have open right now.",
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "idle_ttl_seconds": {
+          "description": "The browser ends when nobody has used it for this long.",
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "idle_left_seconds": {
+          "description": "What is left of that.",
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "uptime_seconds": { "type": ["integer", "null"], "minimum": 0 },
+        "sandbox": {
+          "description": "False if the browser runs without its sandbox.",
+          "type": ["boolean", "null"]
+        },
+        "browser": { "description": "The program.", "type": ["string", "null"] },
+        "browser_processes": {
+          "description": "More than 0 in a stopped pool: a daemon was killed. The next command cleans up.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "memory_bytes": {
+          "description": "Of all browser processes together. Shared pages count once.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "state_dir": { "type": "string" }
+      }
+    },
+    "stop": {
+      "description": "From `cdppool stop`. When it returns, no process is left.",
+      "type": "object",
+      "required": ["kind", "was_running", "orphans_ended"],
+      "properties": {
+        "kind": { "const": "stop" },
+        "ok": { "const": true },
+        "was_running": { "type": "boolean" },
+        "orphans_ended": {
+          "description": "Browser processes that a killed daemon had left behind.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "config": {
+      "description": "From `cdppool config --show`.",
+      "type": "object",
+      "required": [
+        "kind", "root", "settings", "browser_found", "always_refused", "worktree_parents",
+        "user_file", "repo_files", "ignored"
+      ],
+      "properties": {
+        "kind": { "const": "config" },
+        "ok": { "const": true },
+        "root": { "type": "string" },
+        "settings": {
+          "type": "object",
+          "required": [
+            "width", "height", "scale", "timeout", "idle_minutes", "max_page_height",
+            "allow_remote", "sandbox", "browser", "state_dir"
+          ],
+          "properties": {
+            "width": { "$ref": "#/$defs/setting" },
+            "height": { "$ref": "#/$defs/setting" },
+            "scale": { "$ref": "#/$defs/setting" },
+            "timeout": { "$ref": "#/$defs/setting" },
+            "idle_minutes": { "$ref": "#/$defs/setting" },
+            "max_page_height": { "$ref": "#/$defs/setting" },
+            "allow_remote": { "$ref": "#/$defs/setting" },
+            "sandbox": { "$ref": "#/$defs/setting" },
+            "browser": { "$ref": "#/$defs/setting" },
+            "state_dir": { "$ref": "#/$defs/setting" }
+          }
+        },
+        "browser_found": {
+          "description": "What would be started. Null if there is none that can be.",
+          "type": ["string", "null"]
+        },
+        "always_refused": {
+          "description": "Built-in names. No configuration can remove one.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "worktree_parents": {
+          "description": "Folders of coding agents whose subfolders are checkouts and may be used.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "user_file": { "type": ["string", "null"] },
+        "repo_files": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "ignored": {
+          "description": "Limits that a repository tried to raise.",
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "init": {
+      "description": "From `cdppool init`.",
+      "type": "object",
+      "required": ["kind", "host", "file", "action", "content"],
+      "properties": {
+        "kind": { "const": "init" },
+        "ok": { "const": true },
+        "host": { "enum": ["claude", "codex", "cursor", "antigravity", "skill", null] },
+        "file": {
+          "description": "Where the content belongs, relative to the repository or the folder of skills.",
+          "type": "string"
+        },
+        "action": {
+          "description": "Whether the content is the whole file, or goes to the end of one.",
+          "enum": ["create", "append"]
+        },
+        "content": { "type": "string" }
+      }
+    },
+    "error": {
+      "description": "From any command.",
+      "type": "object",
+      "required": ["kind", "exit_code", "error"],
+      "properties": {
+        "kind": { "const": "error" },
+        "ok": { "const": false },
+        "exit_code": {
+          "description": "2: there is no answer. 3: refused. 124: too slow.",
+          "enum": [2, 3, 124]
+        },
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": {
+            "code": {
+              "description": "usage, invalid, browser, page, io and internal go with exit code 2. refused and config go with 3, timeout goes with 124.",
+              "enum": [
+                "usage", "invalid", "browser", "page", "io", "internal", "refused", "config",
+                "timeout"
+              ]
+            },
+            "message": { "type": "string" }
+          }
+        }
+      }
+    },
+    "setting": {
+      "type": "object",
+      "required": ["value", "source"],
+      "properties": {
+        "value": {
+          "description": "`browser` is null if cdppool looks for one.",
+          "type": ["number", "string", "boolean", "null"]
+        },
+        "source": { "enum": ["default", "user", "repo", "flag"] }
+      }
+    }
+  }
+}

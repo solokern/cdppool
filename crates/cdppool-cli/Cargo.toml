@@ -1,0 +1,30 @@
+[package]
+name = "cdppool"
+description = "Shared warm headless Chrome for AI coding agents: screenshots, layout audits and JavaScript checks of local pages in about 200 ms"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+# These read files of the whole repository, which are not in the package.
+exclude = ["/tests/contract.rs"]
+
+[[bin]]
+name = "cdppool"
+path = "src/main.rs"
+
+[dependencies]
+cdppool-core.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

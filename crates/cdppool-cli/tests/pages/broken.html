@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<title>Broken</title>
+<style>
+  @font-face { font-family: Remote; src: url(https://example.com/font.woff2) }
+  body { margin: 0; font: 16px Arial, sans-serif; color: #111; background: #fff }
+  h1 { font-family: Remote, Arial }
+  button { padding: 0; color: #111; background: #eee }
+  .wide { width: 2000px; height: 20px }
+  .clip { width: 80px; overflow: hidden; white-space: nowrap }
+  .low { color: #bbb }
+  .up { margin-top: -18px }
+  .box { width: 60px; height: 50px; overflow: hidden }
+  #half { width: 100px; height: 50px }
+  #tiny { width: 20px; height: 20px }
+  #mute { width: 50px; height: 50px }
+</style>
+<h1>Broken</h1>
+<div class="wide"></div>
+<p class="clip">This text is far too long to fit</p>
+<p class="low">faint words</p>
+<div class="first">First line of text here</div>
+<div class="up">Second line on top of it</div>
+<div class="box"><button id="half">Half of it</button></div>
+<button id="tiny">x</button>
+<button id="mute"></button>
+<img id="bad" src="part.png" alt="m">
+<img id="gone" src="gone.png" alt="m">
+<img id="bare" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9'/%3E">
+<!-- The test knows the numbers of the next lines. -->
+<script>
+  console.error('boom', 3, new Error('inner'));
+  setTimeout(() => { throw new Error('late') }, 10);
+</script>
+</html>

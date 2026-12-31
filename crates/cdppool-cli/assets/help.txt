@@ -1,0 +1,35 @@
+cdppool - look at local web pages with one warm browser that all agents share
+
+  cdppool shot <url or file> -o <out.png> [options]   save a screenshot
+  cdppool audit <url or file> [options]               find problems. Exit code 0: clean, 1: problems
+  cdppool eval <url or file> --js <script> [options]  run JavaScript and print the result
+  cdppool status                                      is the browser running?
+  cdppool stop                                        end the browser and everything around it
+  cdppool config --show                               settings in effect, and who set them
+  cdppool init [--host <name>]                        text for claude, codex, cursor, antigravity, skill
+  cdppool agent-guide                                 how to use cdppool, for AGENTS.md or CLAUDE.md
+  cdppool --schema                                    JSON Schema of the --json output
+
+shot
+  -o, --output <png>   the file to write, below --root
+  --full-page          the whole page instead of the window, up to 16384 pixels
+eval
+  --js <script>        an expression or statements, with await. - reads the script from stdin
+shot, audit, eval
+  --width <px>  --height <px>  --scale <n>
+                       the window (1280 x 800, scale 2 as on a Retina screen)
+  --dark               tell the page that the user prefers dark colors
+  --wait-ms <n>        wait this long after loading (until the page stands still, at most 250)
+  --timeout <sec>      limit for the whole command (30)
+  --root <dir>         stay below this folder, and start relative paths there (.)
+  --allow-remote       let the page load from other computers. --no-allow-remote forbids it
+  --idle-minutes <n>   end the browser when nobody has used it for this long (5)
+  --browser <path>     the Chrome, Chromium or Brave to start (the first that is installed)
+  --no-sandbox         run the browser without its sandbox, for containers that are one
+everywhere
+  --json               one JSON object instead of text
+  --state-dir <dir>    the private folder that everybody who shares the browser has in common
+  -h, --help   -V, --version
+
+Exit codes: 0 done, or a clean page. 1 the page has problems. 2 no answer: wrong arguments, no
+browser, or the page does not load. 3 refused by a safety rule or a configuration file. 124 too slow.

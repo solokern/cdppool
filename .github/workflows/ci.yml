@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Not `macos-latest`: its arm64 runners can keep a job in the queue until it times out.
+        os: [macos-15-intel, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      # Both runners have a Chrome. Without this, tests that need one would be skipped if it was gone.
+      CDPPOOL_REQUIRE_BROWSER: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install the toolchain of rust-toolchain.toml
+        run: rustup toolchain install
+      - run: cargo fmt --all --check
+      - name: Clippy (pedantic)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Let Chromium have its sandbox, which Ubuntu allows only to browsers that it knows
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Unit and integration tests
+        run: cargo test --workspace --all-targets --locked
+      - name: Doc tests
+        run: cargo test --workspace --doc --locked
+      - name: Documentation
+        run: cargo doc --workspace --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - name: The published schema is the one that cdppool prints
+        run: cargo run --quiet --locked -- --schema | cmp - schemas/v1.output.schema.json
+
+  hygiene:
+    name: hygiene and shell scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Personal data, file length, unsafe code, licenses, schema
+        run: scripts/check-hygiene.sh
+      - run: shellcheck scripts/*.sh benches/*.sh
+
+  # What the release ships for Linux: no libc of the system, on both processors.
+  musl:
+    name: static (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add ${{ matrix.target }}
+      - name: Clippy (pedantic)
+        run: cargo clippy --workspace --all-targets --locked --target ${{ matrix.target }} -- -D warnings
+      - name: Let Chromium have its sandbox, which Ubuntu allows only to browsers that it knows
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: cargo test --workspace --locked --target ${{ matrix.target }}
+      - name: The release binary needs no shared library
+        run: |
+          cargo build --release --locked --target ${{ matrix.target }}
+          file target/${{ matrix.target }}/release/cdppool | tee /dev/stderr | grep -qE 'static(ally|-pie) linked'
+
+  msrv:
+    name: oldest supported Rust (1.89)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RUSTUP_TOOLCHAIN: "1.89"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.89 --profile minimal
+      - name: Let Chromium have its sandbox, which Ubuntu allows only to browsers that it knows
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: cargo test --workspace --locked
+
+  deny:
+    name: licenses and advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5

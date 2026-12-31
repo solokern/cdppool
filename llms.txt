@@ -1,0 +1,28 @@
+# cdppool
+
+> cdppool is a command-line program for macOS and Linux, written in Rust, that gives AI coding agents a fast look at local web pages. It keeps one warm headless Chrome or Chromium for all agents on a computer, opens every page in a clean browser context, and saves a screenshot, lists layout, accessibility and script problems, or runs JavaScript. It needs no Node and no Playwright.
+
+- Find problems: `cdppool audit http://localhost:3000`. Exit code 0 means clean, 1 means that every line names a problem with its element and numbers.
+- Take a picture: `cdppool shot http://localhost:3000 -o page.png`. For a phone, add `--width 390 --height 844`. For the whole page, add `--full-page`.
+- Ask for one fact: `cdppool eval dist/index.html --js 'document.title'`.
+- The first call starts the browser. It ends after 5 minutes without a call. `cdppool status` shows it, `cdppool stop` ends it at once.
+- Pages cannot load from other computers, unless `--allow-remote` is given. Files have to be below the current folder or `--root <dir>`.
+- Settings in effect and where they come from: `cdppool config --show`. A repository's `.cdppool.toml` can set the size of the window and lower limits, nothing else.
+- Instructions for an agent: `cdppool init --host claude`, or `codex`, `cursor`, `antigravity`, `skill`. A longer form: `cdppool agent-guide`.
+- Machine-readable output: `--json` with every command, described by `cdppool --schema`.
+- Exit codes: 0 done or clean, 1 problems found by `audit`, 2 no answer, 3 refused by a safety rule, 124 timeout.
+- It does not click or type through a site. Use Playwright for that.
+- Install: `brew install solokern/tap/cdppool` or `cargo install cdppool --locked`.
+- License: MIT or Apache-2.0.
+
+## Docs
+
+- [README](https://github.com/solokern/cdppool/blob/main/README.md): example, benchmark, options, configuration
+- [Agent snippet](https://github.com/solokern/cdppool/blob/main/crates/cdppool-cli/assets/agent-guide.md): text for AGENTS.md or CLAUDE.md, also printed by `cdppool agent-guide`
+- [JSON Schema](https://github.com/solokern/cdppool/blob/main/schemas/v1.output.schema.json): every field of the `--json` output
+
+## Optional
+
+- [Architecture](https://github.com/solokern/cdppool/blob/main/ARCHITECTURE.md): modules and design decisions
+- [Security](https://github.com/solokern/cdppool/blob/main/SECURITY.md): what is protected, the risk of the DevTools port, the security floor
+- [Benchmark](https://github.com/solokern/cdppool/blob/main/benches/README.md): page and method

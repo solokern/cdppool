@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<title>Layered</title>
+<style>
+  body { margin: 0; font: 16px/1.5 Arial, sans-serif; color: #111; background: #fff }
+  h1 { margin: 0; max-width: 500px; font-size: 56px; line-height: 1 }
+  .sub { margin: 0; font-size: 20px; line-height: 1.1 }
+  .reader { position: absolute; width: 1px; height: 1px; overflow: hidden }
+  .hero { position: relative; height: 200px }
+  .hero svg { position: absolute; inset: 0; width: 100%; height: 100% }
+  .hero h2 { position: relative; margin: 0; color: #fff }
+  .menu { position: absolute; z-index: 9; top: 40px; padding: 20px; background: #fff }
+  .scroll { overflow-x: auto; width: 300px }
+  .scroll div { width: 900px }
+  .slides { overflow: hidden; width: 200px; white-space: nowrap }
+  .slides button { width: 200px; height: 48px; margin: 0; color: #111 }
+  .float { float: left; width: 90px; height: 90px; background: #ccc }
+</style>
+<div class="menu">Open menu</div>
+<h1>A very large tight heading here</h1>
+<p class="sub">Subtitle right below the heading</p>
+<span class="reader">Only for screen readers</span>
+<div class="hero">
+  <svg><rect width="100%" height="100%" fill="navy"/></svg>
+  <h2>Text over a picture</h2>
+</div>
+<div class="scroll"><div>Wide content that can be scrolled</div></div>
+<div class="slides"><button>One</button><button>Two</button></div>
+<div class="float"></div>
+<p>Text that flows around a float by <code>design</code>.</p>
+</html>

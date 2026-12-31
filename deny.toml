@@ -1,0 +1,33 @@
+# Checked by `cargo deny check`, in CI and before a release.
+
+[graph]
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "aarch64-unknown-linux-musl",
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-gnu",
+]
+all-features = true
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+allow = ["MIT", "Apache-2.0", "MIT-0", "Unicode-3.0"]
+confidence-threshold = 0.95
+# Otherwise it depends on the version of cargo-deny whether what tests use is looked at.
+include-dev = true
+# Not all of them are in the tree today. MIT-0 is MIT without the notice.
+unused-allowed-license = "allow"
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+# Each of these would add more code than the feature that needs it.
+deny = ["clap", "tokio", "reqwest", "tungstenite", "chromiumoxide", "headless_chrome", "nix"]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

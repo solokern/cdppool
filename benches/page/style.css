@@ -1,0 +1,12 @@
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #1c1c1e; background: #fff }
+header { display: flex; align-items: center; justify-content: space-between; padding: 0 24px; border-bottom: 1px solid #ddd }
+nav a { display: inline-block; padding: 12px; color: #0a63c9 }
+.cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; padding: 24px }
+.card { padding: 16px; border: 1px solid #ddd; border-radius: 12px }
+.card h2 { margin: 0; font-size: 16px }
+.big { margin: 0; font-size: 32px; font-weight: 700 }
+.bar { height: 8px; border-radius: 4px; background: #0a63c9 }
+.orders { display: grid; margin: 0 24px }
+.order { display: grid; grid-template-columns: 1fr 4fr 1fr 96px; align-items: center; padding: 8px; border-top: 1px solid #ddd }
+.sum { text-align: right; padding-right: 16px }
+button { height: 44px; border: 0; border-radius: 8px; color: #1c1c1e; background: #eee; font: inherit }

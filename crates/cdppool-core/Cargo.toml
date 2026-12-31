@@ -1,0 +1,23 @@
+[package]
+name = "cdppool-core"
+description = "Library behind cdppool: one warm headless Chromium for many short commands, over the Chrome DevTools Protocol, with isolated contexts and a strict URL policy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+libc.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
