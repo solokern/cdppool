@@ -40,6 +40,9 @@ jobs:
       - name: Let Chromium have its sandbox, which Ubuntu allows only to browsers that it knows
         if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Read the browser from the disk before a test has to wait for it
+        run: scripts/warm-browser.sh
+        timeout-minutes: 5
       - name: Unit and integration tests
         run: cargo test --workspace --all-targets --locked
       - name: Doc tests
@@ -86,6 +89,10 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked --target ${{ matrix.target }} -- -D warnings
       - name: Let Chromium have its sandbox, which Ubuntu allows only to browsers that it knows
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Read the browser from the disk before a test has to wait for it
+        if: matrix.browser
+        run: scripts/warm-browser.sh --target ${{ matrix.target }}
+        timeout-minutes: 5
       - run: cargo test --workspace --locked --target ${{ matrix.target }}
       - name: The release binary needs no shared library
         run: |
@@ -106,6 +113,9 @@ jobs:
       - run: rustup toolchain install 1.89 --profile minimal
       - name: Let Chromium have its sandbox, which Ubuntu allows only to browsers that it knows
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Read the browser from the disk before a test has to wait for it
+        run: scripts/warm-browser.sh
+        timeout-minutes: 5
       - run: cargo test --workspace --locked
 
   deny:
